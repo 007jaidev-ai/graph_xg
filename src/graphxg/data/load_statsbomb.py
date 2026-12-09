@@ -53,9 +53,23 @@ SHOT_COLS = [
     "shot_body_part",
     "shot_technique",
     "shot_first_time",
+    "shot_one_on_one",     # StatsBomb's own 1v1-vs-keeper flag
+    "shot_open_goal",
+    "shot_aerial_won",
     "under_pressure",
     "play_pattern",
+    "position",            # shooter's role (Striker, Right Wing, ...)
+    "second",
+    "shot_key_pass_id",    # link to the assisting pass -> assist features
     "shot_freeze_frame",   # list[dict] -> JSON string for parquet
+    "shot_end_location",   # [x,y,z] ball end -> JSON; LEAKAGE, never a feature
+]
+
+# Assist (key-pass) features we attach per shot. Pulled from the pass event the
+# shot's shot_key_pass_id points to (same match events df). Missing -> defaults.
+ASSIST_COLS = [
+    "pass_height", "pass_cross", "pass_cut_back",
+    "pass_technique", "pass_length", "pass_angle",
 ]
 
 
@@ -95,6 +109,16 @@ def resolve_competition(raw_dir: Path, competition_id: int, season_id: int) -> d
     }
 
 
+def _assist_lookup(events: pd.DataFrame) -> dict:
+    """event id -> {pass feature: value} for every pass (missing cols tolerated)."""
+    passes = events[events["type"] == "Pass"] if "type" in events.columns else events.iloc[0:0]
+    cols = [c for c in ASSIST_COLS if c in passes.columns]
+    lookup: dict = {}
+    for eid, row in passes.set_index("id")[cols].iterrows():
+        lookup[eid] = {c: row.get(c) for c in cols}
+    return lookup
+
+
 def _shots_for_match(match_id: int, comp_name: str, season_name: str) -> pd.DataFrame:
     events = sb.events(match_id=match_id)
     if "type" not in events.columns:
@@ -110,10 +134,18 @@ def _shots_for_match(match_id: int, comp_name: str, season_name: str) -> pd.Data
         if c not in shots.columns:
             shots[c] = None
     shots = shots[SHOT_COLS].copy()
-    # Serialize freeze frame (list[dict]) to JSON string so parquet is happy.
-    shots["shot_freeze_frame"] = shots["shot_freeze_frame"].apply(
-        lambda ff: json.dumps(ff) if isinstance(ff, list) else json.dumps([])
-    )
+
+    # Attach assist features via the key pass (same-match pass events).
+    assists = _assist_lookup(events)
+    for c in ASSIST_COLS:
+        shots[c] = shots["shot_key_pass_id"].map(lambda k: (assists.get(k) or {}).get(c))
+    shots["is_assisted"] = shots["shot_key_pass_id"].notna().astype(int)
+
+    # Serialize list-valued columns to JSON strings so parquet is happy.
+    for col in ("shot_freeze_frame", "shot_end_location"):
+        shots[col] = shots[col].apply(
+            lambda v: json.dumps(v) if isinstance(v, list) else json.dumps(None)
+        )
     return shots
 
 
@@ -124,7 +156,7 @@ def load_competition_shots(
 ) -> pd.DataFrame:
     """All shots (any type) for one competition-season, cached to data/raw."""
     meta = resolve_competition(raw_dir, competition_id, season_id)
-    fp = _cache_path(raw_dir, f"shots_{competition_id}_{season_id}.parquet")
+    fp = _cache_path(raw_dir, f"shots_v2_{competition_id}_{season_id}.parquet")
     if fp.exists():
         return pd.read_parquet(fp)
 

@@ -1,0 +1,17 @@
+{
+  "name": "B3_statsbomb",
+  "ts": "2026-12-09 23:14:59",
+  "config": {
+    "features": [
+      "dist_to_goal",
+      "shot_angle",
+      "shot_body_part"
+    ]
+  },
+  "metrics": {
+    "n": 1035,
+    "brier": 0.06801094887889514,
+    "roc_auc": 0.7604210526315789,
+    "log_loss": 0.24716946826838698
+  }
+}

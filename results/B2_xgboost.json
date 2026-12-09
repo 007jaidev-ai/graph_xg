@@ -1,0 +1,40 @@
+{
+  "name": "B2_xgboost",
+  "ts": "2026-12-09 23:14:59",
+  "config": {
+    "features": [
+      "dist_to_goal",
+      "shot_angle",
+      "n_players_visible",
+      "n_teammates",
+      "n_opponents",
+      "n_defenders_in_cone",
+      "n_def_within_2u",
+      "n_def_within_5u",
+      "n_def_within_10u",
+      "nearest_defender_dist",
+      "gk_dist_to_goal",
+      "gk_dist_to_shot_line",
+      "gk_x",
+      "gk_y",
+      "first_time",
+      "under_pressure",
+      "is_one_on_one",
+      "is_open_goal",
+      "aerial_won",
+      "is_assisted",
+      "assist_is_cross",
+      "assist_is_cutback",
+      "assist_is_through_ball",
+      "assist_height",
+      "assist_length",
+      "assist_angle"
+    ]
+  },
+  "metrics": {
+    "n": 1035,
+    "brier": 0.06955352503755172,
+    "roc_auc": 0.7560123839009288,
+    "log_loss": 0.25037933684574004
+  }
+}

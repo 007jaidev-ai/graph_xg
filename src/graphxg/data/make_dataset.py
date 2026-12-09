@@ -50,12 +50,16 @@ def build(config_path: str | Path = "configs/base.yaml") -> pd.DataFrame:
     hc = hc.drop(columns=[c for c in hc.columns if c in shots.columns])  # keep df's bool versions
     shots = pd.concat([shots.reset_index(drop=True), hc], axis=1)
 
-    # 4) match-level split
+    # 4) match-level split, stratified per tournament (Euro 2020 & 2024 share
+    #    competition_name, so stratify on competition+season to balance all four).
+    shots["competition_season"] = (
+        shots["competition_name"].astype(str) + " " + shots["season_name"].astype(str)
+    )
     shots = match_level_split(
         shots,
         test_frac=cfg["split"]["test_frac"],
         val_frac=cfg["split"]["val_frac"],
-        stratify_by="competition_name",
+        stratify_by="competition_season",
         seed=cfg["seed"],
     )
 

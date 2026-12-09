@@ -13,6 +13,9 @@ data:
   # World Cup 2022 = competition_id 43, season_id 106 (verified in loader).
   competitions:
     - {competition_id: 43, season_id: 106, name: "FIFA World Cup 2022"}
+    - {competition_id: 55, season_id: 43,  name: "UEFA Euro 2020"}
+    - {competition_id: 55, season_id: 282, name: "UEFA Euro 2024"}
+    - {competition_id: 43, season_id: 3,   name: "FIFA World Cup 2018"}
   raw_cache_dir: data/raw
   processed_dir: data/processed
 

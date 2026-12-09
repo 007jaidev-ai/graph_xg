@@ -156,6 +156,28 @@ def graph_level_features(shot_row) -> np.ndarray:
 
 
 # ---------------------------------------------------------------- hand-crafted (B2)
+_HEIGHT_ORD = {"Ground Pass": 1.0, "Low Pass": 2.0, "High Pass": 3.0}
+
+
+def _flag(v) -> float:
+    """StatsBomb bool-ish (True / None / NaN / False) -> 1.0 / 0.0."""
+    if v is None:
+        return 0.0
+    try:
+        if v != v:  # NaN
+            return 0.0
+    except Exception:
+        pass
+    return 1.0 if bool(v) else 0.0
+
+
+def _num(v) -> float:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return float("nan")  # XGBoost handles NaN natively (e.g. unassisted shots)
+
+
 def handcrafted_features(shot_row) -> dict:
     """Scalar positional features for the XGBoost baseline (Anzer & Bauer style)."""
     players = parse_players(shot_row)
@@ -164,16 +186,19 @@ def handcrafted_features(shot_row) -> dict:
     opps = [p for p in players if not p.teammate and not p.is_shooter]
     gk = next((p for p in players if p.is_gk), None)
 
-    opp_dists = [dist((p.x, p.y), s) for p in opps]
-    in_cone = [p for p in opps if in_triangle((p.x, p.y), s, POST_A, POST_B)]
+    outfield = [p for p in opps if not p.is_gk]   # exclude the keeper (owner's call)
+    opp_dists = [dist((p.x, p.y), s) for p in outfield]
+    in_cone = [p for p in outfield if in_triangle((p.x, p.y), s, POST_A, POST_B)]
 
     feat = {
+        # --- geometry ---
         "dist_to_goal": dist_to_goal(s),
         "shot_angle": goal_angle(s),
+        # --- positional (freeze frame); GK excluded from outfield counts ---
         "n_players_visible": len(players) - 1,          # exclude shooter
         "n_teammates": sum(1 for p in players if p.teammate and not p.is_shooter),
         "n_opponents": len(opps),
-        "n_defenders_in_cone": len(in_cone),            # excludes GK? GK may be in cone too
+        "n_defenders_in_cone": len(in_cone),            # OUTFIELD defenders only
         "n_def_within_2u": sum(1 for d in opp_dists if d <= 2),
         "n_def_within_5u": sum(1 for d in opp_dists if d <= 5),
         "n_def_within_10u": sum(1 for d in opp_dists if d <= 10),
@@ -182,7 +207,19 @@ def handcrafted_features(shot_row) -> dict:
         "gk_dist_to_shot_line": dist_to_line((gk.x, gk.y), s, GOAL_CENTER) if gk else 999.0,
         "gk_x": gk.x if gk else -1.0,
         "gk_y": gk.y if gk else -1.0,
-        "first_time": float(bool(shot_row.get("first_time"))),
-        "under_pressure": float(bool(shot_row.get("under_pressure"))),
+        # --- shot context (StatsBomb-provided) ---
+        "first_time": _flag(shot_row.get("first_time")),
+        "under_pressure": _flag(shot_row.get("under_pressure")),
+        "is_one_on_one": _flag(shot_row.get("shot_one_on_one")),
+        "is_open_goal": _flag(shot_row.get("shot_open_goal")),
+        "aerial_won": _flag(shot_row.get("shot_aerial_won")),
+        # --- assist / buildup (from the key pass) ---
+        "is_assisted": _flag(shot_row.get("is_assisted")),
+        "assist_is_cross": _flag(shot_row.get("pass_cross")),
+        "assist_is_cutback": _flag(shot_row.get("pass_cut_back")),
+        "assist_is_through_ball": 1.0 if shot_row.get("pass_technique") == "Through Ball" else 0.0,
+        "assist_height": _HEIGHT_ORD.get(shot_row.get("pass_height"), 0.0),
+        "assist_length": _num(shot_row.get("pass_length")),
+        "assist_angle": _num(shot_row.get("pass_angle")),
     }
     return feat
