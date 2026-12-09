@@ -1,0 +1,34 @@
+# Base config for Graph xG. Experiment configs inherit/override this.
+# Decisions locked with owner 2026-12-09:
+#   - scope: start small (one men's tournament) then scale
+#   - open play only; penalties excluded
+#   - tracking: local JSON + CSV
+
+seed: 42
+
+data:
+  # "subset" = start-small pilot; switch to "all" to scale to every open comp.
+  mode: subset
+  # Pilot competition(s). IDs confirmed at runtime against list_competitions().
+  # World Cup 2022 = competition_id 43, season_id 106 (verified in loader).
+  competitions:
+    - {competition_id: 43, season_id: 106, name: "FIFA World Cup 2022"}
+  raw_cache_dir: data/raw
+  processed_dir: data/processed
+
+shots:
+  open_play_only: true      # drop free kicks, corners, kick-offs as shot types
+  exclude_penalties: true   # always — trivial ~0.76 xG distorts metrics
+  add_shooter_node: true    # freeze frame handles the actor inconsistently; we add/verify
+  # pitch 120 x 80; attack always toward +x. Keep raw metres for distance feats.
+  normalize_coords: true
+
+split:
+  by: match                 # NEVER by shot — avoids leakage
+  stratify_by: competition
+  test_frac: 0.2
+  val_frac: 0.1
+
+tracking:
+  backend: local            # local | wandb
+  results_dir: results

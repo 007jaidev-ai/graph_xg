@@ -1,0 +1,26 @@
+# Core data pipeline
+statsbombpy
+pandas==3.0.6     # pinned: 3.1.x wheel is blocked by Windows Smart App Control; 3.0.6 is trusted
+numpy
+pyarrow==25.0.1    # pinned: 26.x _parquet DLL blocked by Smart App Control; 25.0.1 trusted
+
+# Baselines + metrics
+scikit-learn
+xgboost
+
+# Graph model (CPU is fine — shot graphs are tiny, <=22 nodes)
+torch
+torch_geometric
+
+# Viz
+mplsoccer
+matplotlib
+
+# Config / tooling
+pyyaml
+pytest
+
+# --- Later phases (install when we reach them) ---
+# streamlit                 # Phase 6 sandbox
+# streamlit-drawable-canvas
+# mss opencv-python PyQt6 pynput   # Phase 7 overlay

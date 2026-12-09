@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Data & model artifacts (never commit — re-derivable from pipeline)
+data/raw/
+data/processed/
+*.parquet
+*.pt
+
+# Logs / results (kept locally; comment out if you want to version them)
+wandb/
+
+# OS
+Thumbs.db
+.DS_Store
