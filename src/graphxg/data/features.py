@@ -31,10 +31,24 @@ PITCH_LEN, PITCH_WID = 120.0, 80.0
 
 NODE_FEATURE_NAMES = [
     "x_norm", "y_norm",
+    "dx_to_shooter", "dy_to_shooter",      # relative vector -> gives the GNN direction
     "is_teammate", "is_gk", "is_shooter",
-    "dist_to_goal", "angle_to_goal",
+    "dist_to_goal",
+    "angle_off_shot_line",                 # angle off the shooter's lane (0 for shooter)
     "dist_to_shooter", "in_shot_cone", "dist_to_shot_line",
 ]
+
+# Graph-level readout vector (concatenated after pooling). Kept at parity with the
+# B2 hand-crafted set so GNN-vs-B2 differences are about graph structure, not features.
+GRAPH_FEATURE_NAMES = (
+    [f"body_{b}" for b in ["Right Foot", "Left Foot", "Head", "Other"]]
+    + [f"tech_{t}" for t in ["Normal", "Volley", "HalfVolley", "Lob", "Backheel", "DivingHeader", "OverheadKick"]]
+    + [f"pat_{p}" for p in ["Regular", "Counter", "ThrowIn", "FreeKick", "Corner", "GoalKick", "Keeper", "Other"]]
+    + ["first_time", "under_pressure", "shooter_dist_to_goal", "shooter_angle",
+       "is_one_on_one", "is_open_goal", "aerial_won",
+       "is_assisted", "assist_is_cross", "assist_is_cutback", "assist_is_through_ball",
+       "assist_height", "assist_length", "assist_angle"]
+)
 
 # Fixed categorical vocabularies (StatsBomb enums) -> stable one-hot, no fitting,
 # so train/test encodings can never drift. "other" catches anything unseen.
@@ -113,24 +127,41 @@ def parse_players(shot_row) -> list[Player]:
     return players
 
 
+def angle_off_shot_line(p, shooter, goal=GOAL_CENTER) -> float:
+    """Angle (radians) between the shooter's lane (shooter->goal) and shooter->p.
+
+    0 = player sits straight down the shooting lane; larger = further to the side.
+    0 for the shooter itself. More meaningful for defenders than goal_angle.
+    """
+    v_lane = (goal[0] - shooter[0], goal[1] - shooter[1])
+    v_p = (p[0] - shooter[0], p[1] - shooter[1])
+    n1, n2 = math.hypot(*v_lane), math.hypot(*v_p)
+    if n1 == 0 or n2 == 0:
+        return 0.0
+    cos = (v_lane[0] * v_p[0] + v_lane[1] * v_p[1]) / (n1 * n2)
+    return math.acos(max(-1.0, min(1.0, cos)))
+
+
 # ---------------------------------------------------------------- node features
 def node_features(shot_row) -> tuple[np.ndarray, list[Player]]:
     players = parse_players(shot_row)
     shooter = players[0]
+    s = (shooter.x, shooter.y)
     rows = []
     for pl in players:
         d_goal = dist_to_goal((pl.x, pl.y))
-        ang = goal_angle((pl.x, pl.y))
-        d_shooter = dist((pl.x, pl.y), (shooter.x, shooter.y))
+        d_shooter = dist((pl.x, pl.y), s)
+        off_line = angle_off_shot_line((pl.x, pl.y), s)
         if pl.is_shooter:
             cone, d_line = 0.0, 0.0
         else:
-            cone = float(in_triangle((pl.x, pl.y), (shooter.x, shooter.y), POST_A, POST_B))
-            d_line = dist_to_line((pl.x, pl.y), (shooter.x, shooter.y), GOAL_CENTER)
+            cone = float(in_triangle((pl.x, pl.y), s, POST_A, POST_B))
+            d_line = dist_to_line((pl.x, pl.y), s, GOAL_CENTER)
         rows.append([
             pl.x / PITCH_LEN, pl.y / PITCH_WID,
+            (pl.x - shooter.x) / PITCH_LEN, (pl.y - shooter.y) / PITCH_WID,
             float(pl.teammate), float(pl.is_gk), float(pl.is_shooter),
-            d_goal, ang, d_shooter, cone, d_line,
+            d_goal, off_line, d_shooter, cone, d_line,
         ])
     return np.asarray(rows, dtype=np.float32), players
 
@@ -141,6 +172,12 @@ def _onehot(value, vocab) -> list[float]:
     return [1.0 if c == v else 0.0 for c in vocab]
 
 
+def _num0(v) -> float:
+    """Numeric, NaN/missing -> 0.0 (neural nets can't ingest NaN, unlike XGBoost)."""
+    f = _num(v)
+    return 0.0 if f != f else f
+
+
 def graph_level_features(shot_row) -> np.ndarray:
     loc = shot_row["location"]
     shooter = (float(loc[0]), float(loc[1]))
@@ -148,10 +185,21 @@ def graph_level_features(shot_row) -> np.ndarray:
     feats += _onehot(shot_row.get("shot_body_part"), BODY_PARTS)
     feats += _onehot(shot_row.get("shot_technique"), TECHNIQUES)
     feats += _onehot(shot_row.get("play_pattern"), PLAY_PATTERNS)
-    feats.append(float(bool(shot_row.get("first_time"))))
-    feats.append(float(bool(shot_row.get("under_pressure"))))
+    feats.append(_flag(shot_row.get("first_time")))
+    feats.append(_flag(shot_row.get("under_pressure")))
     feats.append(dist_to_goal(shooter))
     feats.append(goal_angle(shooter))
+    # --- parity with B2: context flags + assist/buildup ---
+    feats.append(_flag(shot_row.get("shot_one_on_one")))
+    feats.append(_flag(shot_row.get("shot_open_goal")))
+    feats.append(_flag(shot_row.get("shot_aerial_won")))
+    feats.append(_flag(shot_row.get("is_assisted")))
+    feats.append(_flag(shot_row.get("pass_cross")))
+    feats.append(_flag(shot_row.get("pass_cut_back")))
+    feats.append(1.0 if shot_row.get("pass_technique") == "Through Ball" else 0.0)
+    feats.append(_HEIGHT_ORD.get(shot_row.get("pass_height"), 0.0))
+    feats.append(_num0(shot_row.get("pass_length")))
+    feats.append(_num0(shot_row.get("pass_angle")))
     return np.asarray(feats, dtype=np.float32)
 
 

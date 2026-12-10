@@ -2,7 +2,9 @@
 import math
 
 from graphxg.data.features import (
-    goal_angle, handcrafted_features, in_triangle, POST_A, POST_B,
+    GRAPH_FEATURE_NAMES, NODE_FEATURE_NAMES, angle_off_shot_line,
+    goal_angle, graph_level_features, handcrafted_features, in_triangle,
+    node_features, POST_A, POST_B,
 )
 
 
@@ -48,6 +50,33 @@ def test_unassisted_shot_has_zero_flags_and_nan_length():
     assert f["is_assisted"] == 0.0
     assert f["assist_is_cross"] == 0.0
     assert math.isnan(f["assist_length"])    # NaN -> XGBoost handles natively
+
+
+def test_node_feature_shape_and_relative_vectors():
+    feats, players = node_features(_shot())
+    assert feats.shape == (len(players), len(NODE_FEATURE_NAMES))   # 1 shooter + 3 frame = 4
+    # Shooter is row 0: relative vector to itself is (0,0); angle-off-line is 0.
+    dx = NODE_FEATURE_NAMES.index("dx_to_shooter")
+    dy = NODE_FEATURE_NAMES.index("dy_to_shooter")
+    aol = NODE_FEATURE_NAMES.index("angle_off_shot_line")
+    assert feats[0, dx] == 0.0 and feats[0, dy] == 0.0
+    assert feats[0, aol] == 0.0
+    # No NaNs anywhere (neural net safety).
+    import numpy as np
+    assert not np.isnan(feats).any()
+
+
+def test_angle_off_shot_line_central_vs_wide():
+    s = (100.0, 40.0)
+    # A player straight down the lane (toward goal) is ~0; a wide player is larger.
+    assert angle_off_shot_line((110, 40), s) < angle_off_shot_line((110, 20), s)
+
+
+def test_graph_level_parity_length_and_no_nan():
+    import numpy as np
+    g = graph_level_features(_shot(pass_length=None, pass_angle=None))  # unassisted-ish
+    assert len(g) == len(GRAPH_FEATURE_NAMES)
+    assert not np.isnan(g).any()          # NaN assist length/angle -> 0.0, not NaN
 
 
 def test_geometry_angle_and_triangle():

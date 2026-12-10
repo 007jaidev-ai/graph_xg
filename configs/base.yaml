@@ -35,3 +35,23 @@ split:
 tracking:
   backend: local            # local | wandb
   results_dir: results
+
+gnn:
+  hidden: 48
+  heads: 4
+  layers: 2
+  dropout: 0.3
+  lr: 0.0002
+  weight_decay: 0.0001
+  epochs: 120
+  patience: 15
+  batch: 64
+  augment_mirror: true      # left-right pitch flip doubles train graphs
+  edge_configs:             # v1 = knn6; v2 ablations = knn4, knn8, full
+    - {mode: knn, k: 4}
+    - {mode: knn, k: 6}
+    - {mode: knn, k: 8}
+    - {mode: full, k: 0}
+  v3_configs:               # v3a = goal-ward directional edges; v3b = phase-conditioned k
+    - {name: GNN_v3a_dir, edge_mode: knn, k: 6, directional: true}
+    - {name: GNN_v3b_phase, edge_mode: knn, directional: true, phase_k: {possession: 6, counter: 8, pressing: 4}}

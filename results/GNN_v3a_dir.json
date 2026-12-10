@@ -1,0 +1,16 @@
+{
+  "name": "GNN_v3a_dir",
+  "ts": "2026-12-10 23:34:05",
+  "config": {
+    "directional": true,
+    "phase_k": null,
+    "k": 6,
+    "calibration": "temp"
+  },
+  "metrics": {
+    "n": 1035,
+    "brier": 0.07153085221150889,
+    "roc_auc": 0.7628359133126935,
+    "log_loss": 0.25632183042799145
+  }
+}

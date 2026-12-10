@@ -1,0 +1,20 @@
+{
+  "name": "GNN_v3b_phase",
+  "ts": "2026-12-10 23:37:00",
+  "config": {
+    "directional": true,
+    "phase_k": {
+      "possession": 6,
+      "counter": 8,
+      "pressing": 4
+    },
+    "k": 6,
+    "calibration": "temp"
+  },
+  "metrics": {
+    "n": 1035,
+    "brier": 0.07176346418153035,
+    "roc_auc": 0.7706501547987615,
+    "log_loss": 0.2561170353760713
+  }
+}
